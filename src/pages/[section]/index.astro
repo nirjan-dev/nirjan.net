@@ -1,0 +1,37 @@
+---
+import WritingList from '../../components/WritingList.astro';
+import Site from '../../layouts/Site.astro';
+import { sections, type Section } from '../../sections';
+import { writing } from '../../writing';
+
+export function getStaticPaths() {
+  return sections.map(section => ({ params: { section: section.id }, props: { section } }));
+}
+
+interface Props { section: Section }
+const { section } = Astro.props;
+const entries = writing.filter(entry => entry.section.id === section.id);
+---
+<Site title={`${section.name} · Nirjan Khadka`} description={section.description}>
+  <section class="archive">
+    <div class="heading">
+      <h1>{section.name}</h1>
+      <a href={`/${section.id}/rss.xml`}>{section.name} RSS</a>
+    </div>
+    <p>{section.description}</p>
+    <div class="posts">
+      {entries.length ? (
+        <WritingList entries={entries} fullNotes={section.id === 'notes'} />
+      ) : (
+        <p>No {section.label.toLowerCase()}s yet. In the meantime, <a href="/now">here’s what I’m up to</a>.</p>
+      )}
+    </div>
+  </section>
+</Site>
+
+<style>
+  .heading { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .5rem; margin-bottom: .8rem; }
+  .heading a { font: 600 .95rem/1.5 var(--sans); }
+  .posts { margin-top: 2rem; border-top: 1px solid var(--rule); padding-top: 2rem; }
+  .posts > p { color: var(--muted); font-style: italic; }
+</style>
