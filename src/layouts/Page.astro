@@ -1,0 +1,23 @@
+---
+import Site from './Site.astro';
+
+interface Props {
+  frontmatter: { title: string; description: string; updated?: string };
+}
+
+const { title, description, updated } = Astro.props.frontmatter;
+---
+<Site title={`${title} · Nirjan Khadka`} description={description}>
+  <article>
+    <h1>{title}</h1>
+    {updated && <p class="updated">Updated <time datetime={updated}>{new Date(updated).toLocaleDateString('en-GB', {
+      day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC',
+    })}</time></p>}
+    <div class="prose"><slot /></div>
+  </article>
+</Site>
+
+<style>
+  h1 { font-size: clamp(3.25rem, 7vw, 4.2rem); }
+  .updated { color: var(--muted); font: 500 .95rem/1.5 var(--sans); margin-top: .4rem; }
+</style>

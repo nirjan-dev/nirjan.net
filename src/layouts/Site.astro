@@ -1,0 +1,107 @@
+---
+import '@fontsource-variable/newsreader/wght.css';
+import '@fontsource-variable/newsreader/wght-italic.css';
+import '@fontsource-variable/dm-sans/wght.css';
+import '../styles/site.css';
+import Signature from '../assets/nirjan.svg';
+import { sections } from '../sections';
+
+interface Props {
+  title: string;
+  description: string;
+  published?: Date;
+}
+
+const { title, description, published } = Astro.props;
+const navigation = [
+  { path: '/', name: 'Home' },
+  ...sections.map(({ id, name }) => ({ path: `/${id}`, name })),
+  { path: '/about', name: 'About' },
+  { path: '/now', name: 'Now' },
+];
+const path = Astro.url.pathname.replace(/\/$/, '') || '/';
+const canonical = new URL(path, Astro.site);
+const section = sections.find(({ id }) => path.split('/')[1] === id);
+const preview = process.env.VERCEL_ENV === 'preview';
+---
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    <link rel="canonical" href={canonical} />
+    {preview && <meta name="robots" content="noindex, nofollow" />}
+    <link rel="alternate" type="application/rss+xml" title="Nirjan Khadka" href="/rss.xml" />
+    {section && <link rel="alternate" type="application/rss+xml" title={section.name} href={`/${section.id}/rss.xml`} />}
+    <link rel="sitemap" href="/sitemap-index.xml" />
+    <link rel="icon" href="/cat.svg" type="image/svg+xml" />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:type" content={published ? 'article' : 'website'} />
+    {published && <meta property="article:published_time" content={published.toISOString()} />}
+    <meta property="og:site_name" content="Nirjan Khadka" />
+    <meta property="og:image" content={new URL('/film-cat.webp', Astro.site)} />
+    <meta property="og:image:alt" content="A sleeping tabby beside a film reel." />
+    <meta name="twitter:card" content="summary" />
+    <meta property="og:url" content={canonical} />
+    <script is:inline>
+      try {
+        const theme = localStorage.getItem('appearance');
+        if (theme) document.documentElement.style.colorScheme = theme;
+      } catch { /* Use system colours when storage is disabled. */ }
+    </script>
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to content</a>
+    <header>
+      <a class="brand" href="/" aria-label="Nirjan Khadka, home">
+        <Signature aria-hidden="true" />
+      </a>
+      <nav aria-label="Main">
+        {navigation.map(item => (
+          <a href={item.path} aria-current={path === item.path ? 'page' : path.startsWith(`${item.path}/`) ? 'location' : undefined}>{item.name}</a>
+        ))}
+      </nav>
+      <button id="appearance" type="button" aria-label="Toggle dark mode" hidden>
+        <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path class="moon" d="M20.7 14.3A9.2 9.2 0 0 1 9.6 3.1a9.2 9.2 0 1 0 11.1 11.2Z" />
+          <g class="daylight"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m7.2.8-1.6 1.6M22 12h-2m-.8 7.2-1.6-1.6M12 22v-2m-7.2-.8 1.6-1.6M2 12h2m.8-7.2 1.6 1.6"/></g>
+        </svg>
+      </button>
+    </header>
+    <main id="main"><slot /></main>
+    <footer>
+      <div class="contact">
+        <a href="mailto:hi@nirjan.net">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="4.5" width="20" height="15" rx="2.5"/><path d="m3 6 9 7 9-7"/></svg>
+          Email
+        </a>
+        <a href="https://bsky.app/profile/nirjan.net" rel="me">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><path d="M12 11C10 7.1 4.8 1.4 2 2.2.1 2.7 1.4 10 2 11.2c.9 1.7 3 2.4 5.5 2.1-5.7 1.1-4.3 4.8-.6 7.5C10.2 23.1 11 18 12 16c1 2 1.8 7.1 5.1 4.8 3.7-2.7 5.1-6.4-.6-7.5 2.5.3 4.6-.4 5.5-2.1.6-1.2 1.9-8.5 0-9C19.2 1.4 14 7.1 12 11Z"/></svg>
+          Bluesky
+        </a>
+        <a href="/rss.xml" aria-label="RSS for all writing">
+          <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="2" aria-hidden="true"><circle cx="5" cy="19" r="1.3" fill="currentColor"/><path d="M4 11a9 9 0 0 1 9 9M4 4a16 16 0 0 1 16 16"/></svg>
+          RSS
+        </a>
+      </div>
+      <span>© {new Date().getFullYear()} Nirjan Khadka</span>
+    </footer>
+    <script>
+      const root = document.documentElement;
+      const toggle = document.querySelector<HTMLButtonElement>('#appearance')!;
+      toggle.hidden = false;
+      toggle.addEventListener('click', () => {
+        const night = root.style.colorScheme
+          ? root.style.colorScheme === 'dark'
+          : matchMedia('(prefers-color-scheme: dark)').matches;
+        root.style.colorScheme = night ? 'light' : 'dark';
+        try {
+          localStorage.setItem('appearance', root.style.colorScheme);
+        } catch { /* The switch still works for this page. */ }
+      });
+    </script>
+  </body>
+</html>

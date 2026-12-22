@@ -1,0 +1,26 @@
+---
+import Site from '../../layouts/Site.astro';
+import { writing, type Entry } from '../../writing';
+
+export function getStaticPaths() {
+  return writing.map(entry => ({ params: { section: entry.section.id, slug: entry.slug }, props: { entry } }));
+}
+
+interface Props { entry: Entry }
+const { entry } = Astro.props;
+---
+<Site title={`${entry.title} · Nirjan Khadka`} description={entry.excerpt} published={entry.published}>
+  <article>
+    <div class="byline">
+      <a href={`/${entry.section.id}`}>{entry.section.name}</a>
+      {entry.section.id === 'reviews' && <span> · {entry.label}</span>}
+    </div>
+    <h1>{entry.title}</h1>
+    {entry.section.id !== 'notes' && <time class="byline" datetime={entry.published.toISOString()}>{entry.date}</time>}
+    <div class="prose" set:html={entry.html} />
+  </article>
+</Site>
+
+<style>
+  h1 { font-size: clamp(2.65rem, 6vw, 4.2rem); margin: 1rem 0 .8rem; }
+</style>
