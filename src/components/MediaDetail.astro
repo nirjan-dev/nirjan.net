@@ -1,0 +1,66 @@
+---
+import Site from '../layouts/Site.astro';
+import type { Work } from '../media';
+import { credit, currentState, seasonName, shelves } from '../mediaLabels';
+import { calendar } from '../reviews';
+import Diary from './Diary.astro';
+
+interface Props { work: Work }
+const { work } = Astro.props;
+const shelf = shelves[work.kind];
+const metadata = [credit(work), work.year, work.pages && `${work.pages} pages`].filter(Boolean).join(' · ');
+const title = `${work.title}${work.year ? ` (${work.year})` : ''}`;
+const page = work.progress ? work.progress.page : work.history[0]?.page;
+const episodes = work.watchedEpisodes?.length ? Map.groupBy(work.watchedEpisodes, item => item.season) : undefined;
+---
+<Site title={`${title} · ${shelf.name} · Nirjan Khadka`} description={`My diary for ${title}.`}>
+  <article>
+    <div class="byline"><a href="/log">Media diary</a> · <a href={`/${work.kind}`}>{shelf.name}</a></div>
+    <div class="work">
+      {work.cover && <img src={work.cover} alt="" width="144" />}
+      <div>
+        <h1>{work.title}</h1>
+        {metadata && <p>{metadata}</p>}
+        {work.genres.length > 0 && <p class="byline genres">{work.genres.join(' · ')}</p>}
+        <p class="byline state">
+          {currentState(work)}
+          {work.rating !== undefined && <strong> · {work.rating}/10</strong>}
+        </p>
+        {page !== undefined && work.pages ? (
+          <progress aria-label="Reading progress" value={page} max={work.pages} />
+        ) : work.progress?.percent !== undefined && (
+          <progress aria-label="Reading progress" value={work.progress.percent} max="100" />
+        )}
+        {work.progress && (
+          <div class="byline">Updated <time datetime={work.progress.updatedAt}>{calendar.format(new Date(work.progress.updatedAt))}</time></div>
+        )}
+      </div>
+    </div>
+    {episodes && (
+      <section>
+        <h2>Watched episodes</h2>
+        {Array.from(episodes, ([season, watched]) => (
+          <p><strong>{seasonName(season)}</strong> · {watched.length === 1 ? 'Episode' : 'Episodes'} {watched.map(item => item.episode).join(', ')}</p>
+        ))}
+      </section>
+    )}
+    <h2>Diary entries</h2>
+    <Diary work={work} />
+  </article>
+</Site>
+
+<style>
+  .work { display: flex; align-items: flex-start; gap: 1.5rem; margin: 1.35rem 0 2rem; }
+  img { max-width: 28%; height: auto; border-radius: .28rem; }
+  h1 { font-size: clamp(2.4rem, 6vw, 4rem); margin-bottom: .5rem; }
+  .genres { margin-top: .4rem; }
+  .state { font-size: 1rem; color: var(--accent); margin-top: 1.1rem; }
+  progress { accent-color: var(--accent); width: min(16rem, 100%); height: .65rem; }
+  h2 { padding: 2rem 0 1.2rem; border-top: 1px solid var(--rule); font-size: 1.85rem; }
+  section { margin-bottom: 2rem; }
+  section p { font-size: 1.15rem; }
+  @media (max-width: 32rem) {
+    .work { flex-direction: column; gap: 1rem; }
+    .work > div { width: 100%; }
+  }
+</style>

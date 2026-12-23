@@ -2,6 +2,8 @@ import type { MarkdownInstance } from 'astro';
 import { z } from 'astro/zod';
 import { decodeHTML } from 'entities';
 import sanitize from 'sanitize-html';
+import { byId, diary } from './media';
+import { calendar, diaryReviews, summary } from './reviews';
 import { sections } from './sections';
 
 const text = z.string().trim().min(1);
@@ -15,13 +17,6 @@ const schema = {
   notes: common.partial({ title: true }),
   reviews: common.extend({ kind: z.enum(['Film', 'TV', 'Book', 'Album']) }),
 };
-const calendar = new Intl.DateTimeFormat('en-GB', { dateStyle: 'long', timeZone: 'UTC' });
-
-function summary(html: string) {
-  const plain = decodeHTML(sanitize(html, { allowedTags: [] })).replace(/\s+/g, ' ').trim();
-  if (plain.length <= 160) return plain;
-  return `${plain.slice(0, 160).replace(/\s+\S*$/, '')}…`;
-}
 
 // Sveltia drafts live on PR branches. Render the checked-out revision, including on previews.
 const files = import.meta.glob<MarkdownInstance<Record<string, unknown>>>('./content/**/*.md', { eager: true });
@@ -43,10 +38,17 @@ async function readEntry([file, page]: [string, MarkdownInstance<Record<string, 
     url: `/${section.id}/${slug}`,
     published: data.publishDate,
     label: 'kind' in data ? `${data.kind} review` : section.label,
-    excerpt: data.excerpt ?? (summary(html) || title),
+    excerpt: data.excerpt ?? (summary(decodeHTML(sanitize(html, { allowedTags: [] }))) || title),
   };
 }
 
-export const writing = (await Promise.all(Object.entries(files).map(readEntry)))
+const authored = await Promise.all(Object.entries(files).map(readEntry));
+export const writing = [...authored, ...diaryReviews(diary, byId)]
   .sort((a, b) => b.published.getTime() - a.published.getTime() || a.url.localeCompare(b.url));
 export type Entry = (typeof writing)[number];
+
+for (const entry of writing) {
+  if (!('review' in entry)) continue;
+  const file = `./content/reviews/${entry.slug}.md`;
+  if (Object.hasOwn(files, file)) throw new Error(`${file}: review URL conflicts with content/log/${entry.slug}.yml`);
+}

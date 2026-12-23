@@ -1,0 +1,30 @@
+---
+import { byId, type DiaryEntry } from '../media';
+import { activity } from '../mediaLabels';
+import { calendar } from '../reviews';
+import type { Entry } from '../writing';
+
+interface Props { entry: Extract<Entry, { log: DiaryEntry }> }
+const { log, review, date } = Astro.props.entry;
+const work = byId.get(log.media)!;
+---
+<div class="byline">
+  <a href={work.url}>{log.episodeTitle ? work.title : 'View history'}</a> · {activity(work, log)} <a href={`/log#${log.id}`}><time datetime={log.date}>{calendar.format(new Date(log.date))}</time></a>
+  {log.rating !== undefined && <strong> · {log.rating}/10</strong>}
+  <br />
+  Reviewed <time datetime={review.createdAt}>{date}</time>
+</div>
+<div class="prose" data-nosnippet={review.spoilers || undefined}>
+  {review.spoilers ? (
+    <details>
+      <summary>Show review with spoilers</summary>
+      <p>{review.text}</p>
+    </details>
+  ) : <p>{review.text}</p>}
+</div>
+
+<style>
+  p { white-space: pre-line; }
+  summary { cursor: pointer; color: var(--accent); font: 600 1rem/1.5 var(--sans); }
+  details p { margin-top: 1rem; }
+</style>

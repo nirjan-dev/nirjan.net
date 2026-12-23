@@ -1,14 +1,21 @@
 ---
+import DiaryReview from '../../components/DiaryReview.astro';
+import MediaDetail from '../../components/MediaDetail.astro';
+import { works, type Work } from '../../media';
 import Site from '../../layouts/Site.astro';
 import { writing, type Entry } from '../../writing';
 
 export function getStaticPaths() {
-  return writing.map(entry => ({ params: { section: entry.section.id, slug: entry.slug }, props: { entry } }));
+  return [
+    ...writing.map(entry => ({ params: { section: entry.section.id, slug: entry.slug }, props: { entry } })),
+    ...works.map(work => ({ params: { section: work.kind, slug: work.id }, props: { work } })),
+  ];
 }
 
-interface Props { entry: Entry }
-const { entry } = Astro.props;
+type Props = { entry: Entry; work?: never } | { work: Work; entry?: never };
+const { entry, work } = Astro.props;
 ---
+{work ? <MediaDetail work={work} /> : (
 <Site title={`${entry.title} · Nirjan Khadka`} description={entry.excerpt} published={entry.published}>
   <article>
     <div class="byline">
@@ -16,10 +23,15 @@ const { entry } = Astro.props;
       {entry.section.id === 'reviews' && <span> · {entry.label}</span>}
     </div>
     <h1>{entry.title}</h1>
-    {entry.section.id !== 'notes' && <time class="byline" datetime={entry.published.toISOString()}>{entry.date}</time>}
-    <div class="prose" set:html={entry.html} />
+    {'review' in entry ? <DiaryReview entry={entry} /> : (
+      <Fragment>
+        {entry.section.id !== 'notes' && <time class="byline" datetime={entry.published.toISOString()}>{entry.date}</time>}
+        <div class="prose" set:html={entry.html} />
+      </Fragment>
+    )}
   </article>
 </Site>
+)}
 
 <style>
   h1 { font-size: clamp(2.65rem, 6vw, 4.2rem); margin: 1rem 0 .8rem; }

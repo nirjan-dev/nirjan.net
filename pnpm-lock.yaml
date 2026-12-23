@@ -29,6 +29,9 @@ importers:
       sanitize-html:
         specifier: ^2.18.1
         version: 2.19.0
+      yaml:
+        specifier: ^2.9.1
+        version: 2.9.1
     devDependencies:
       '@astrojs/check':
         specifier: ^0.9.12

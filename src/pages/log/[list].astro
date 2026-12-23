@@ -1,0 +1,12 @@
+---
+import MediaArchive from '../../components/MediaArchive.astro';
+import { lists } from '../../mediaLabels';
+
+export function getStaticPaths() {
+  return lists.map(list => ({ params: { list: list.id }, props: { list } }));
+}
+
+interface Props { list: (typeof lists)[number] }
+const { list } = Astro.props;
+---
+<MediaArchive list={list} />
