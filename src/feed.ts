@@ -1,5 +1,6 @@
 import rss from '@astrojs/rss';
 import sanitize from 'sanitize-html';
+import { reviewFeed } from './reviews';
 import type { Section } from './sections';
 import { writing } from './writing';
 
@@ -12,9 +13,10 @@ export function feed(site: URL, section?: Section) {
     trailingSlash: false,
     items: entries.map(entry => {
       const link = new URL(entry.url, site).href;
+      const item = { link, title: entry.title, pubDate: entry.published, categories: [entry.label] };
+      if ('review' in entry) return { ...item, ...reviewFeed(entry.review) };
       return {
-        link, title: entry.title, pubDate: entry.published, description: entry.excerpt,
-        categories: [entry.label],
+        ...item, description: entry.excerpt,
         content: sanitize(entry.html, {
           allowedTags: [...sanitize.defaults.allowedTags, 'img'],
           transformTags: {

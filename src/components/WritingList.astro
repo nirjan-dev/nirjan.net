@@ -15,7 +15,7 @@ const { entries, fullNotes } = Astro.props;
         <a href={entry.url}><time datetime={entry.published.toISOString()}>{entry.date}</time></a>
         <span>{entry.label}</span>
       </div>
-      {fullNotes ? (
+      {fullNotes && 'html' in entry ? (
         <div class="prose" set:html={entry.html} />
       ) : entry.section.id === 'notes' ? (
         <p><a href={entry.url}>{entry.excerpt}</a></p>

@@ -1,17 +1,23 @@
 ---
+import MediaArchive from '../../components/MediaArchive.astro';
+import { kinds, type Kind } from '../../media';
 import WritingList from '../../components/WritingList.astro';
 import Site from '../../layouts/Site.astro';
 import { sections, type Section } from '../../sections';
 import { writing } from '../../writing';
 
 export function getStaticPaths() {
-  return sections.map(section => ({ params: { section: section.id }, props: { section } }));
+  return [
+    ...sections.map(section => ({ params: { section: section.id }, props: { section } })),
+    ...kinds.map(kind => ({ params: { section: kind }, props: { kind } })),
+  ];
 }
 
-interface Props { section: Section }
-const { section } = Astro.props;
-const entries = writing.filter(entry => entry.section.id === section.id);
+type Props = { section: Section; kind?: never } | { kind: Kind; section?: never };
+const { section, kind } = Astro.props;
+const entries = section ? writing.filter(entry => entry.section.id === section.id) : [];
 ---
+{kind ? <MediaArchive kind={kind} /> : (
 <Site title={`${section.name} · Nirjan Khadka`} description={section.description}>
   <section class="archive">
     <div class="heading">
@@ -28,6 +34,7 @@ const entries = writing.filter(entry => entry.section.id === section.id);
     </div>
   </section>
 </Site>
+)}
 
 <style>
   .heading { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .5rem; margin-bottom: .8rem; }

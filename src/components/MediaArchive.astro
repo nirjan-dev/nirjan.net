@@ -1,0 +1,78 @@
+---
+import Site from '../layouts/Site.astro';
+import { kinds, works, type Kind } from '../media';
+import { credit, currentState, lists, shelves } from '../mediaLabels';
+import Diary from './Diary.astro';
+
+interface Props { kind?: Kind; list?: (typeof lists)[number] }
+const { kind, list } = Astro.props;
+const view = kind ? shelves[kind] : list;
+const title = view?.name ?? 'Media diary';
+const description = view?.intro ?? 'A few words about what I’ve been watching, reading and listening to.';
+const items = list ? works.filter(list.matches) : kind && works.filter(work => work.kind === kind);
+---
+<Site title={`${title} · Nirjan Khadka`} description={description}>
+  <section class="archive">
+    <h1>{title}</h1>
+    <p>{description}</p>
+    <nav aria-label="Media library">
+      <div>
+        <a href="/log" aria-current={!view ? 'page' : undefined}>Diary</a>
+        {kinds.map(key => (
+          <a href={`/${key}`} aria-current={key === kind ? 'page' : undefined}>{shelves[key].name}</a>
+        ))}
+      </div>
+      <div>
+        {lists.map(item => (
+          <a href={`/log/${item.id}`} aria-current={item.id === list?.id ? 'page' : undefined}>{item.name}</a>
+        ))}
+        <a href="/reviews">Reviews</a>
+      </div>
+    </nav>
+    {items ? (
+      items.length ? (
+        <ul role="list">
+          {items.map(work => (
+            <li>
+              {work.cover && <img src={work.cover} alt="" width="60" loading="lazy" />}
+              <div>
+                <h2><a href={work.url}>{work.title}</a></h2>
+                {(work.creator || work.year) && <p>{[credit(work), work.year].filter(Boolean).join(' · ')}</p>}
+                <div class="byline">{list && `${shelves[work.kind].label} · `}{currentState(work)}</div>
+              </div>
+              {work.rating !== undefined && <strong>{work.rating}<span>/10</span></strong>}
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p class="empty">Nothing on this shelf yet. <a href="/log">See the full diary</a>.</p>
+      )
+    ) : <Diary />}
+  </section>
+</Site>
+
+<style>
+  h1 { margin-bottom: .8rem; }
+  nav { display: block; margin: 1.45rem 0 2rem; padding-bottom: .45rem; border-bottom: 1px solid var(--rule); font: 600 .98rem/1.5 var(--sans); }
+  nav div { display: flex; flex-wrap: wrap; gap: 0 clamp(.8rem, 3.5vw, 2rem); }
+  nav a { color: var(--muted); text-decoration: none; white-space: nowrap; }
+  nav a:hover, nav a[aria-current] { color: var(--accent); }
+  ul { list-style: none; margin: 0; padding: 0; }
+  li { display: flex; align-items: center; gap: 1rem; }
+  li + li { border-top: 1px solid var(--rule); margin-top: 1.35rem; padding-top: 1.35rem; }
+  img { flex: none; max-height: 6rem; object-fit: contain; border-radius: .22rem; }
+  h2 { font-size: clamp(1.5rem, 3.5vw, 1.85rem); letter-spacing: -.022em; color: var(--ink); }
+  h2 a { color: inherit; text-decoration: none; }
+  h2 a:hover { color: var(--accent); text-decoration: underline; }
+  li p { font-size: 1.13rem; }
+  .byline { margin-top: .2rem; }
+  strong { margin-left: auto; white-space: nowrap; color: var(--accent); font: 600 1.15rem/1.4 var(--sans); }
+  strong span { color: var(--muted); font-size: .85rem; font-weight: 400; }
+  .empty { color: var(--muted); font-style: italic; }
+  @media (max-width: 30rem) {
+    nav { font-size: .89rem; }
+    nav div { gap: 0 .8rem; }
+    li { gap: .65rem; }
+    img { width: 2.8rem; }
+  }
+</style>

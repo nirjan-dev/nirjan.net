@@ -5,6 +5,7 @@ import '@fontsource-variable/dm-sans/wght.css';
 import '../styles/site.css';
 import Signature from '../assets/nirjan.svg';
 import { sections } from '../sections';
+import { shelves } from '../mediaLabels';
 
 interface Props {
   title: string;
@@ -16,12 +17,15 @@ const { title, description, published } = Astro.props;
 const navigation = [
   { path: '/', name: 'Home' },
   ...sections.map(({ id, name }) => ({ path: `/${id}`, name })),
+  { path: '/log', name: 'Media' },
   { path: '/about', name: 'About' },
   { path: '/now', name: 'Now' },
 ];
 const path = Astro.url.pathname.replace(/\/$/, '') || '/';
 const canonical = new URL(path, Astro.site);
-const section = sections.find(({ id }) => path.split('/')[1] === id);
+const root = path.split('/')[1];
+const section = sections.find(({ id }) => root === id);
+const activePath = Object.hasOwn(shelves, root) ? '/log' : `/${root}`;
 const preview = process.env.VERCEL_ENV === 'preview';
 ---
 <!doctype html>
@@ -61,7 +65,7 @@ const preview = process.env.VERCEL_ENV === 'preview';
       </a>
       <nav aria-label="Main">
         {navigation.map(item => (
-          <a href={item.path} aria-current={path === item.path ? 'page' : path.startsWith(`${item.path}/`) ? 'location' : undefined}>{item.name}</a>
+          <a href={item.path} aria-current={path === item.path ? 'page' : activePath === item.path ? 'location' : undefined}>{item.name}</a>
         ))}
       </nav>
       <button id="appearance" type="button" aria-label="Toggle dark mode" hidden>
