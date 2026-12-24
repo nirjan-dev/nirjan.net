@@ -25,6 +25,7 @@ export const shelves = {
 
 function inProgress(work: Work) {
   if (work.progress) return work.progress.status !== 'completed';
+  if (work.shelf) return false;
   if (work.watching !== undefined) return work.watching;
   const latest = work.history[0];
   return !!latest && (latest.status === 'started' || latest.status === 'progress' || latest.status === 'paused'
@@ -76,10 +77,14 @@ export function currentState(work: Work) {
     labels.push({ in_progress: 'Reading', paused: 'Paused', completed: 'Read' }[progress.status]);
     if (progress.page !== undefined) labels.push(position(work, progress));
     if (progress.percent !== undefined) labels.push(`${progress.percent}%`);
+  } else if (work.shelf) {
+    labels.push({ wanted: 'Want to read', dropped: 'Dropped', read: 'Read' }[work.shelf]);
   } else if (work.watching) {
     labels.push('Watching');
   } else if (latest) {
     labels.push(activity(work, latest, true), position(work, latest));
+  } else if (work.watched) {
+    labels.push(shelves.movies.finished);
   }
   if (watchedEpisodes?.length) {
     const count = watchedEpisodes.length;

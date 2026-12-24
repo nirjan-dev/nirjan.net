@@ -28,16 +28,22 @@ export function reviewFeed(review: Review) {
   return { description, content: `<p>${escapeText(review.text).replace(/\r?\n/g, '<br>')}</p>` };
 }
 
+function post(work: Work, review: Review, log?: DiaryEntry) {
+  const title = log?.episodeTitle ?? (log?.season === undefined ? work.title : `${work.title} · ${position(work, log)}`);
+  const slug = log?.id ?? `title-${work.id}`;
+  const published = new Date(review.createdAt);
+  return {
+    section, slug, url: reviewUrl(slug), title, published, date: calendar.format(published),
+    label: `${shelves[work.kind].label} review`, excerpt: reviewExcerpt(review), work, log, review,
+  };
+}
+
 export function* diaryReviews(diary: DiaryEntry[], byId: Map<string, Work>) {
   for (const log of diary) {
-    const { review } = log;
-    if (!review) continue;
-    const work = byId.get(log.media)!;
-    const title = log.episodeTitle ?? (log.season === undefined ? work.title : `${work.title} · ${position(work, log)}`);
-    const published = new Date(review.createdAt);
-    yield {
-      section, slug: log.id, url: reviewUrl(log.id), title, published, date: calendar.format(published),
-      label: `${shelves[work.kind].label} review`, excerpt: reviewExcerpt(review), log, review,
-    };
+    if (log.review) yield post(byId.get(log.media)!, log.review, log);
+  }
+  for (const work of byId.values()) {
+    const review = work.review;
+    if (review?.createdAt) yield post(work, { ...review, createdAt: review.createdAt });
   }
 }
