@@ -1,0 +1,36 @@
+# Logging on Letterboxd, The StoryGraph and Hardcover
+
+## What fits this diary
+
+[Astro reads public Popfeed records](../README.md#media-diary) for movies, TV and music. Filmfeed brings Letterboxd watches into that repository. Hardcover supplies public book activity directly. The website never posts back to these services.
+
+[Popfeed calls Filmfeed its film-only app](https://bsky.app/profile/popfeed.social/post/3n2h2dnlljc2n). Filmfeed explicitly advertises both [history import and sync](https://bsky.app/profile/film.popfeed.social/post/3n2qyn7tfac2g) and [connecting a Letterboxd account](https://bsky.app/profile/film.popfeed.social/post/3n3u6igixkc2l). The [original Popsky announcement](https://bsky.app/profile/popfeed.social/post/3lrxv75a2yc2d) said logging in finalized imports. That is not a guarantee of unattended sync in the current app.
+
+History imports can overlap with existing logs and match the wrong film. Compare dated viewings against the original export, not just the total count. Don't also ingest the same films via RSS. A build can only read what has reached the PDS.
+
+## Letterboxd
+
+- [API access](https://letterboxd.com/api-beta/access/) excludes private and personal projects. The [partner API](https://api-docs.letterboxd.com/) documents authenticated reads and writes for diary entries and reviews. Public profile visibility doesn't grant API credentials.
+- [Profile RSS](https://letterboxd.com/faq/) covers new diary entries, reviews and lists. Use **Log**, not [mark as watched](https://support.letterboxd.com/hc/en-us/articles/15178778774543-What-s-the-difference-between-marking-a-film-watched-and-logging-it), to record each viewing. Feed pattern: `https://letterboxd.com/<username>/rss/`.
+- Captured XML for [watches](https://github.com/anthony-liddle/letterboxd-rss/blob/f87d092c8522d8e5a2bb3eedd91b9546d70f0136/test/fixtures/sparklebeard.rss#L10-L14) and [reviews](https://github.com/sleet-ai-lab/letterboxd-rss-client-rs/blob/023312dc67ee51879fac32ec7961424711764c21/tests/fixtures/jsiewert.xml#L10-L20) shows entry GUIDs, watch dates distinct from publication dates, rewatch flags, optional ratings, likes, title, year and TMDB ID. Descriptions can contain poster URLs and review HTML or an automatic viewing notice. These examples aren't a contractual schema or permission to copy artwork. The personal feed returned HTTP 403 from this environment, so its current contents weren't verified.
+- Use RSS for recent activity only. No guaranteed history depth, edit stream or deletion notices found. Disappearance doesn't imply deletion. A disposable build cache cannot reconstruct old events once they leave the feed. A durable diary needs imported records, not just the latest feed. Identify viewings separately from films to preserve repeats.
+- [Account export](https://support.letterboxd.com/hc/en-us/articles/15179196880911-Can-I-get-a-copy-of-my-account-data) is the historical fallback. The inspected ZIP's `diary.csv` and `reviews.csv` include `Letterboxd URI`, `Rating`, `Rewatch` and `Watched Date`. Don't substitute the date in `ratings.csv` for a viewing date. Keep the raw ZIP private, including its deleted material.
+
+## The StoryGraph
+
+- No supported public read/write API or member RSS/Atom feed found. The [API](https://roadmap.thestorygraph.com/features/posts/an-api) is marked long-term. [Reading journal RSS](https://roadmap.thestorygraph.com/requests-ideas/posts/rss-feed-of-reading-journal-entries) is a feature request, not a released endpoint.
+- [Manage Account, User Export](https://roadmap.thestorygraph.com/requests-ideas/posts/export-csv) provides a CSV snapshot. The inspected export has title, authors, ISBN/UID, format, read status, last date read, dates read, read count, star rating and review. No page/percentage history, journal text or explicit privacy column. Keep the raw CSV private and select what to publish, especially for [private books](https://roadmap.thestorygraph.com/changelog/private-books-).
+- [Rereads](https://thestorygraph.freshdesk.com/support/solutions/articles/79000141973) can have separate dates but share one review per edition. Don't assign today's review to every past read.
+- [Bookfeed's team announced StoryGraph import](https://bsky.app/profile/books.popfeed.social/post/3m6is72wmck23), and [Popfeed lists imports](https://apps.apple.com/us/app/popfeed-social/id6742398504). Neither source promises continuous StoryGraph sync or duplicate-free repeat imports. Use Popfeed for page-level progress if it needs to appear on the site automatically.
+
+## Hardcover as the book logger
+
+Hardcover can supply book updates at build time without a worker. This is a different ownership choice from Popfeed: reading from Hardcover does not put records in the PDS. [AT Protocol integration](https://roadmap.hardcover.app/feature-requests/posts/add-hardover-to-the-bluesky-verse-add-atproto-integration) and [RSS for public posts](https://roadmap.hardcover.app/feature-requests/posts/rss-activitypub-for-public-posts) are requests, not documented sync interfaces. If every entry must live on the PDS, keep logging in Popfeed unless a separate, authorized importer becomes worthwhile.
+
+**Publication constraint.** The [API rules](https://github.com/hardcoverapp/hardcover-docs/blob/main/src/content/docs/api/Getting-Started.mdx#commercial-api-use) say readers own their data but restrict public sites from using user libraries, ratings, dates and reviews. They discuss authorized access without clearly exempting a reader's own public site. Confirm that use with Hardcover before publishing. API access does not license cover art.
+
+Keep the [scoped token](../README.md#books) in build secrets only. The [incremental sync guide](https://docs.hardcover.app/sdk/typescript/0.1/guides/sync-a-library/) covers cold builds, saving a cursor with changed entries and checking known IDs for deletions. Remove entries that become nonpublic too. [Read records](https://github.com/hardcoverapp/hardcover-sdk/blob/main/shared/operations/fragments/library.graphql) have their own dates and page/audio progress, but rating and review belong to the library entry, not each reread. Never publish private notes.
+
+**Try a small import first.** [Hardcover supports StoryGraph CSV](https://hardcover.app/home) and [CSV export](https://roadmap.hardcover.app/feature-requests/posts/csv-export). Use [Account Imports](https://hardcover.app/account/imports) with non-sensitive entries only. Check a reread, a missing ISBN, a paused book and a quarter-star review. [Hardcover documents half-star ratings](https://github.com/hardcoverapp/hardcover-sdk/blob/main/spec/02-app-usage.md#other-rules); quarter-star conversion is undocumented. Keep original ratings and check current reading position separately. The inspected StoryGraph CSV has no follower list, page history or explicit visibility flags. Check visibility while signed out. Keep StoryGraph for existing connections during the trial.
+
+Evidence: release posts, captured XML, local export fields and Hardcover SDK sources were inspected directly. Some official documentation was available only through indexed first-party pages. No authenticated integration or migration was tested.

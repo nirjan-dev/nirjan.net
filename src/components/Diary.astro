@@ -6,6 +6,7 @@ import { calendar, reviewExcerpt, reviewUrl } from '../reviews';
 interface Props { work?: Work }
 const { work } = Astro.props;
 const entries = work ? work.history : diary;
+const years = work ? [] : [...new Set(entries.map(entry => entry.date.slice(0, 4)))];
 const month = new Intl.DateTimeFormat('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' });
 const day = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: work ? 'numeric' : undefined, timeZone: 'UTC' });
 ---
@@ -16,14 +17,21 @@ const day = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', y
     )}
   </p>
 )}
+{years.length > 1 && (
+  <nav aria-label="Jump to year">
+    {years.map(year => <a href={`#year-${year}`}>{year}</a>)}
+  </nav>
+)}
 {entries.map((entry, index) => {
   const item = work ?? byId.get(entry.media)!;
   const date = new Date(entry.date);
-  const newMonth = !work && entry.date.slice(0, 7) !== entries[index - 1]?.date.slice(0, 7);
+  const previous = entries[index - 1]?.date;
+  const newMonth = !work && entry.date.slice(0, 7) !== previous?.slice(0, 7);
+  const year = entry.date.slice(0, 4);
   const details = [!work && shelves[item.kind].label, activity(item, entry), position(item, entry)].filter(Boolean);
   return (
     <Fragment>
-      {newMonth && <h2>{month.format(date)}</h2>}
+      {newMonth && <h2 id={year !== previous?.slice(0, 4) ? `year-${year}` : undefined}>{month.format(date)}</h2>}
       <div class="event" id={entry.id}>
         <a class="stamp" href={`/log#${entry.id}`} aria-label={`Diary entry for ${item.title}, ${entry.date}`}>
           <time datetime={entry.date}>{day.format(date)}</time>
@@ -53,7 +61,8 @@ const day = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', y
 
 <style>
   .empty { font-style: italic; color: var(--muted); }
-  h2 { font-size: 1.85rem; margin: 2.5rem 0 1.25rem; }
+  nav { display: flex; flex-wrap: wrap; gap: .5rem 1rem; margin-bottom: 1.5rem; font: 500 .98rem/1.5 var(--sans); }
+  h2 { font-size: 1.85rem; margin: 2.5rem 0 1.25rem; scroll-margin-top: 1rem; }
   h2:first-of-type { margin-top: 0; }
   .event { display: grid; grid-template-columns: 6.7rem minmax(0, 1fr); align-items: baseline; gap: .35rem 1rem; scroll-margin-top: 2rem; }
   .event + .event { padding-top: 1.35rem; margin-top: 1.35rem; border-top: 1px solid var(--rule); }

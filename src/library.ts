@@ -8,14 +8,21 @@ const positive = z.int().positive();
 const date = z.iso.date();
 const seasonNumber = z.int().nonnegative();
 const timestamp = z.iso.datetime({ offset: true });
+const rating = z.number().min(0).max(10).multipleOf(0.5);
+const review = z.strictObject({ text, spoilers: z.boolean(), createdAt: timestamp });
 const workSchema = z.strictObject({
   title: text,
   kind: z.enum(kinds),
+  link: z.url({ protocol: /^https$/, hostname: /^hardcover\.app$/ }).optional(),
+  shelf: z.enum(['wanted', 'dropped', 'read']).optional(),
+  rating: rating.optional(),
+  review: review.partial({ createdAt: true }).optional(),
   year: positive.max(9999).optional(),
   creator: text.optional(),
   creditRole: text.optional(),
   favourite: z.boolean().optional(),
   watchlist: z.boolean().optional(),
+  watched: z.boolean().optional(),
   watching: z.boolean().optional(),
   watchedEpisodes: z.array(z.strictObject({ season: seasonNumber, episode: positive }))
     .refine(values => new Set(values.map(e => `${e.season}:${e.episode}`)).size === values.length, 'Duplicate episode')
@@ -36,7 +43,7 @@ const activitySchema = z.strictObject({
   date,
   createdAt: z.iso.datetime().optional(),
   status: z.enum(['started', 'progress', 'finished', 'paused', 'dropped']),
-  rating: z.number().min(0).max(10).multipleOf(0.5).optional(),
+  rating: rating.optional(),
   thoughts: text.optional(),
   page: positive.optional(),
   season: seasonNumber.optional(),
@@ -44,26 +51,26 @@ const activitySchema = z.strictObject({
   episodeTitle: text.optional(),
   revisit: z.boolean().optional(),
   source: z.string().regex(/^at:\/\/[^/\s]+\/social\.popfeed\.feed\.log\/[A-Za-z0-9._~:-]+$/).optional(),
-  review: z.strictObject({
-    text,
-    spoilers: z.boolean(),
-    createdAt: timestamp,
-  }).optional(),
+  review: review.optional(),
 });
 
+export type MediaGroup = {
+  work: z.input<typeof workSchema>;
+  logs: Record<string, z.input<typeof activitySchema>>;
+};
+export type ImportedGroup = MediaGroup & { image?: string };
 export type DiaryEntry = z.infer<typeof activitySchema> & { id: string; repeat: boolean };
 export type Work = z.infer<typeof workSchema> & {
   id: string;
   url: string;
   history: DiaryEntry[];
-  rating?: number;
 };
 export type Kind = Work['kind'];
 export type Status = DiaryEntry['status'];
 
-function read<T>(file: string, source: string, schema: z.ZodType<T>): T {
+function read<T>(file: string, source: string | object, schema: z.ZodType<T>): T {
   try {
-    return schema.parse(parse(source));
+    return schema.parse(typeof source === 'string' ? parse(source) : source);
   } catch (error) {
     throw new Error(`${file}: ${error instanceof Error ? error.message : error}`, { cause: error });
   }
@@ -75,13 +82,29 @@ function newest(a: DiaryEntry, b: DiaryEntry) {
   return Number(!!b.createdAt) - Number(!!a.createdAt);
 }
 
-export function library(files: Iterable<[string, string]>, coverExists: (path: string) => boolean) {
-  const byId = new Map<string, Work>();
-  const activities = new Map<string, DiaryEntry>();
+function* inputs(files: Iterable<[string, string]>, groups: ReadonlyMap<string, MediaGroup>) {
   for (const [file, source] of files) {
     const match = /^\.\/content\/(media|log)\/([^/]+)\.yml$/.exec(file);
     if (!match) throw new Error(`${file}: expected a flat .yml file in content/media or content/log`);
     const [, folder, id] = match;
+    yield { file, folder, id, source };
+  }
+  for (const [id, group] of groups) {
+    yield { file: id, folder: 'media', id, source: group.work };
+    for (const [key, source] of Object.entries(group.logs)) {
+      yield { file: key, folder: 'log', id: key, source };
+    }
+  }
+}
+
+export function library(
+  files: Iterable<[string, string]>,
+  coverExists: (path: string) => boolean,
+  groups: ReadonlyMap<string, MediaGroup> = new Map(),
+) {
+  const byId = new Map<string, Work>();
+  const activities = new Map<string, DiaryEntry>();
+  for (const { file, folder, id, source } of inputs(files, groups)) {
     if (folder === 'media') {
       if (!slug.test(id)) throw new Error(`${file}: invalid media ID`);
       if (byId.has(id)) throw new Error(`${file}: duplicate media ID`);
@@ -101,8 +124,8 @@ export function library(files: Iterable<[string, string]>, coverExists: (path: s
       byId.set(id, { ...data, id, url: `/${data.kind}/${id}`, history: [] });
     } else {
       const manual = /^\d{4}-\d{2}-\d{2}-[0-9a-f]{8}$/.test(id) && date.safeParse(id.slice(0, 10)).success;
-      if (!manual && !/^popfeed-[a-z0-9][a-z0-9_-]*$/.test(id)) {
-        throw new Error(`${file}: expected YYYY-MM-DD-<8 hex digits>.yml or popfeed-<record key>.yml`);
+      if (!manual && !/^(?:popfeed|hardcover)-[a-z0-9][a-z0-9_-]*$/.test(id)) {
+        throw new Error(`${file}: invalid diary ID`);
       }
       if (activities.has(id)) throw new Error(`${file}: duplicate log ID`);
       const data = read(file, source, activitySchema);

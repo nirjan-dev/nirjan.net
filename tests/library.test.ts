@@ -99,7 +99,7 @@ review:
   const [post] = posts;
   assert.equal(post.title, 'Show - S2E1 - Pilot');
   assert.equal(post.published.toISOString(), '2026-02-08T12:00:00.000Z');
-  assert.equal(post.log.date, '2026-01-02');
+  assert.equal(post.log?.date, '2026-01-02');
   assert.match(post.excerpt, /spoilers/);
   assert.doesNotMatch(post.excerpt, /Secret ending/);
   const feed = reviewFeed(post.review);
