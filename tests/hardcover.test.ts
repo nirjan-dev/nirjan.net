@@ -36,7 +36,11 @@ function row(id: number, details: Record<string, unknown> = {}) {
   };
 }
 
-type FixtureRow = { id: number; user_id: number; privacy_setting_id: number; status_id: number; updated_at: string };
+type FixtureRow = {
+  id: number; user_id: number; privacy_setting_id: number; status_id: number; updated_at: string;
+  book_id: number; book: typeof book; rating: number | null; starred: boolean;
+  has_review: boolean; review_has_spoilers: boolean; reviewed_at: string | null;
+};
 
 async function setup(t: TestContext) {
   const root = await mkdtemp(join(tmpdir(), 'astro-hardcover-'));
@@ -62,12 +66,22 @@ async function setup(t: TestContext) {
       }
       case 'GetLibraryIds': {
         if (state.fault === 'partial') return Response.json({ data: { user_books: [] }, errors: [{ message: 'server error' }] });
-        const user_books = state.books.map(({ id, user_id, updated_at, privacy_setting_id, status_id }) =>
-          ({ id, user_id, updated_at, privacy_setting_id, status_id }));
+        const user_books = state.books.map(b => ({
+          id: b.id, user_id: b.user_id, updated_at: b.updated_at, privacy_setting_id: b.privacy_setting_id,
+          status_id: b.status_id, book_id: b.book_id, book: { title: b.book.title, slug: b.book.slug },
+          rating: b.rating, starred: b.starred, has_review: b.has_review,
+          review_has_spoilers: b.review_has_spoilers, reviewed_at: b.reviewed_at,
+        }));
+        if (state.fault === 'duplicate') user_books.push(user_books[0]);
         return Response.json({ data: { user_books } });
       }
-      case 'GetLibraryByIds':
-        return Response.json({ data: { user_books: state.books.filter(b => ids.includes(b.id)) } });
+      case 'GetLibraryByIds': {
+        const user_books = state.books.filter(b => ids.includes(b.id));
+        if (state.fault === 'missing') user_books.pop();
+        if (state.fault === 'repeated') user_books.push(user_books[0]);
+        if (state.fault === 'changed') user_books[0] = { ...user_books[0], has_review: false };
+        return Response.json({ data: { user_books } });
+      }
       default: throw new Error(`Unexpected query ${operationName}`);
     }
   });
@@ -164,6 +178,78 @@ test('page boundaries, microsecond edits, removals and visibility changes withou
   assert.equal((await load()).byId.get('hardcover-4')?.rating, 6);
   state.books = [];
   assert.deepEqual((await load()).works, []);
+});
+
+test('edited reviews and rereads replace their previous versions; deleting the book removes all posts and logs', async t => {
+  const { state, load, cache } = await setup(t);
+  const details = { has_review: true, reviewed_at: updated, rating: 3 };
+  state.books = [row(1, {
+    ...details, review_markdown: 'Old text.',
+    user_book_reads: [{ ...read, finished_at: '2024-02-01' }, { ...read, id: 97, finished_at: '2022-02-01' }],
+  })];
+  const before = await load();
+  assert.deepEqual(before.diary.map(e => e.repeat), [true, false]);
+  state.books = [row(1, {
+    ...details, updated_at: later, review_markdown: 'Replacement.', rating: 4.25,
+    user_book_reads: [{ ...read, finished_at: '2024-02-02' }],
+  })];
+  const edited = await load();
+  assert.deepEqual(edited.diary.map(e => [e.date, e.repeat]), [['2024-02-02', false]]);
+  assert.equal(edited.works[0].rating, 8.5);
+  assert.deepEqual([...diaryReviews(edited.diary, edited.byId)].map(p => [p.url, p.excerpt]),
+    [['/reviews/title-hardcover-1', 'Replacement.']]);
+  assert.doesNotMatch(await cache(), /Old text/);
+  state.books = [];
+  const deleted = await load();
+  assert.deepEqual(deleted.works, []);
+  assert.deepEqual(deleted.diary, []);
+  assert.deepEqual([...diaryReviews(deleted.diary, deleted.byId)], []);
+  assert.doesNotMatch(await cache(), /Replacement/);
+});
+
+test('hiding a review removes the cached text and post even without a newer library timestamp', async t => {
+  const { state, load, cache } = await setup(t);
+  const details = { reviewed_at: updated, review_markdown: 'Withdrawn.' };
+  state.books = [row(1, { ...details, has_review: true })];
+  const first = await load();
+  assert.equal([...diaryReviews(first.diary, first.byId)][0].excerpt, 'Withdrawn.');
+  state.books = [row(1, { ...details, has_review: false })];
+  const hidden = await load();
+  assert.equal(hidden.works[0].review, undefined);
+  assert.deepEqual([...diaryReviews(hidden.diary, hidden.byId)], []);
+  assert.doesNotMatch(await cache(), /Withdrawn/);
+  assert.deepEqual(await load(), hidden);
+});
+
+test('catalog title edits and cleared ratings propagate behind the library cursor', async t => {
+  const { state, load } = await setup(t);
+  state.books = [row(1, { rating: 3 }), row(2, { updated_at: later })];
+  const first = await load();
+  assert.equal(first.byId.get('hardcover-1')?.rating, 6);
+  const corrected = { ...book, title: 'Corrected title', slug: 'corrected-title' };
+  state.books[0] = row(1, { book: corrected, rating: 3 });
+  const edited = await load();
+  assert.equal(edited.byId.get('hardcover-1')?.title, corrected.title);
+  assert.equal(edited.byId.get('hardcover-1')?.link, 'https://hardcover.app/books/corrected-title');
+  state.books[0] = row(1, { book: corrected });
+  assert.equal((await load()).byId.get('hardcover-1')?.rating, undefined);
+});
+
+test('duplicate books or inconsistent republished rows do not replace a complete cache', async t => {
+  const { state, load, cache } = await setup(t);
+  state.books = [row(2, { updated_at: later })];
+  await load();
+  const original = await cache();
+  state.books.push(row(1, { book_id: 2 }));
+  await assert.rejects(load(), /Duplicate Hardcover book/);
+  state.books[1] = row(1, { has_review: true, review_markdown: 'Restored.', reviewed_at: updated });
+  for (const fault of ['missing', 'duplicate', 'repeated', 'changed']) {
+    state.fault = fault;
+    await assert.rejects(load(), /Hardcover/, fault);
+    assert.equal(await cache(), original);
+  }
+  state.fault = '';
+  assert.equal((await load()).byId.get('hardcover-1')?.review?.text, 'Restored.');
 });
 
 test('privacy on first load and account changes invalidate unpublished data and isolate cursors', async t => {

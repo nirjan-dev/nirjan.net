@@ -2,40 +2,70 @@
 import Site from '../layouts/Site.astro';
 import WritingList from '../components/WritingList.astro';
 import { writing } from '../writing';
+import { frontmatter } from '../home.md';
+import { z } from 'astro/zod';
+
+const text = z.string().trim().min(1);
+const href = text.regex(/^(?:\/(?![\\/])|https?:\/\/|mailto:)[^\s\\\x00-\x1f]*$/i);
+const link = z.object({ label: text, href });
+
+// Support inline links only. Astro escapes all other text, including HTML.
+const sentence = text.transform(value => {
+  const parts: (string | z.infer<typeof link>)[] = [];
+  let start = 0;
+  for (const match of value.matchAll(/\[([^[\]\n]+)\]\(([^()\s]+)\)/g)) {
+    parts.push(value.slice(start, match.index), link.parse({ label: match[1], href: match[2] }));
+    start = match.index + match[0].length;
+  }
+  parts.push(value.slice(start));
+  return parts;
+});
+
+const home = z.object({
+  greeting: text,
+  name: text,
+  paragraphs: z.array(z.object({ text: sentence })).min(1),
+  actions: z.array(link).nullish(),
+  heading: text,
+  now: link,
+  items: z.array(z.object({ icon: z.enum(['writing', 'film', 'football']), text: sentence })).nullish(),
+}).parse(frontmatter);
 
 const recent = writing.slice(0, 5);
 ---
 <Site title="Nirjan Khadka" description="Nirjan Khadka’s personal writing about films, music, books, football and everyday life.">
   <section class="intro" aria-labelledby="hello">
-    <h1 id="hello">Hi, I’m <em>Nirjan.</em></h1>
+    <h1 id="hello">{home.greeting} <em>{home.name}</em></h1>
     <img class="print" src="/film-cat.webp" alt="A tabby cat asleep on a stack of books beside a film reel." width="560" height="426" />
     <div class="welcome">
-      <p>I write software for a living. Here I write about the films I watch, the records I play and the little things I want to remember.</p>
-      <p>Got a film, book or album you think I’d like? <a href="mailto:hi@nirjan.net?subject=A%20recommendation%20for%20you">Email me a recommendation.</a></p>
-      <div class="actions">
-        <a class="more" href="/about">More about me <span aria-hidden="true">→</span></a>
-        <a class="more" href="https://nirjan.dev/blog">Read my technical blog <span aria-hidden="true">→</span></a>
-      </div>
+      {home.paragraphs.map(line => (
+        <p>{line.text.map(part => typeof part === 'string' ? part : <a href={part.href}>{part.label}</a>)}</p>
+      ))}
+      {home.actions?.length ? (
+        <div class="actions">
+          {home.actions.map(action => (
+            <a class="more" href={action.href}>{action.label} <span aria-hidden="true">→</span></a>
+          ))}
+        </div>
+      ) : null}
     </div>
   </section>
   <section class="lately" aria-labelledby="lately">
     <div class="heading">
-      <h2 id="lately">These days</h2>
-      <a class="more" href="/now">My now page <span aria-hidden="true">→</span></a>
+      <h2 id="lately">{home.heading}</h2>
+      <a class="more" href={home.now.href}>{home.now.label} <span aria-hidden="true">→</span></a>
     </div>
     <ul role="list">
-      <li>
-        <svg viewBox="0 0 28 28" aria-hidden="true"><path d="m4 23 2-6L20 3q1.3-1.2 2.7 0L25 5.4q1 1.3-.3 2.6L10.6 22 4 23Zm2-6 4.6 5m6.7-16.2 4.8 4.9m-2.4-2.4L8.3 19.4M4 23l2.5-1m8 2q5-1 10-.4"/></svg>
-        <span>Getting back into writing, a few lines at a time.</span>
-      </li>
-      <li>
-        <svg viewBox="0 0 28 28" aria-hidden="true"><g transform="rotate(-7 14 14)"><rect x="3" y="5" width="22" height="18" rx="2"/><path d="M3 10h22M3 18h22M8 5v5m6-5v5m6-5v5M8 18v5m6-5v5m6-5v5"/></g></svg>
-        <span>Keeping a <a href="/log">media diary</a> of films, TV shows, books and albums.</span>
-      </li>
-      <li>
-        <svg viewBox="0 0 28 28" aria-hidden="true"><circle cx="14" cy="14" r="11.3"/><path d="m9 12 5-3.6 5 3.6-1.9 6h-6.2L9 12ZM14 8.4V4.7L10 3.5m4 1.2 4-1.2M9 12l-4-1.3L5 7m0 3.7L3 14m16-2 4-1.3L23 7m0 3.7 2 3.3m-8 4 2.3 3.5 3.4-.3m-3.4.3-.8 2.7M11 18l-2.3 3.5-3.4-.3m3.4.3.8 2.7"/></svg>
-        <span>Playing futsal whenever I get the chance.</span>
-      </li>
+      {home.items?.map(item => (
+        <li>
+          <svg viewBox="0 0 28 28" aria-hidden="true">
+            {item.icon === 'writing' && <path d="m4 23 2-6L20 3q1.3-1.2 2.7 0L25 5.4q1 1.3-.3 2.6L10.6 22 4 23Zm2-6 4.6 5m6.7-16.2 4.8 4.9m-2.4-2.4L8.3 19.4M4 23l2.5-1m8 2q5-1 10-.4"/>}
+            {item.icon === 'film' && <g transform="rotate(-7 14 14)"><rect x="3" y="5" width="22" height="18" rx="2"/><path d="M3 10h22M3 18h22M8 5v5m6-5v5m6-5v5M8 18v5m6-5v5m6-5v5"/></g>}
+            {item.icon === 'football' && <><circle cx="14" cy="14" r="11.3"/><path d="m9 12 5-3.6 5 3.6-1.9 6h-6.2L9 12ZM14 8.4V4.7L10 3.5m4 1.2 4-1.2M9 12l-4-1.3L5 7m0 3.7L3 14m16-2 4-1.3L23 7m0 3.7 2 3.3m-8 4 2.3 3.5 3.4-.3m-3.4.3-.8 2.7M11 18l-2.3 3.5-3.4-.3m3.4.3.8 2.7"/></>}
+          </svg>
+          <span>{item.text.map(part => typeof part === 'string' ? part : <a href={part.href}>{part.label}</a>)}</span>
+        </li>
+      ))}
     </ul>
   </section>
   {recent.length > 0 && (

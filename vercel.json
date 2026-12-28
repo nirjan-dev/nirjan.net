@@ -5,6 +5,12 @@
   "outputDirectory": "dist",
   "headers": [
     {
+      "source": "/media/titles.json",
+      "headers": [
+        { "key": "Access-Control-Allow-Origin", "value": "https://cms.home.nirjan.net" }
+      ]
+    },
+    {
       "source": "/(.*)",
       "headers": [
         { "key": "X-Content-Type-Options", "value": "nosniff" },

@@ -29,7 +29,7 @@ export function reviewFeed(review: Review) {
 }
 
 function post(work: Work, review: Review, log?: DiaryEntry) {
-  const title = log?.episodeTitle ?? (log?.season === undefined ? work.title : `${work.title} · ${position(work, log)}`);
+  const title = log?.season === undefined ? work.title : `${work.title} · ${position(work, log)}`;
   const slug = log?.id ?? `title-${work.id}`;
   const published = new Date(review.createdAt);
   return {

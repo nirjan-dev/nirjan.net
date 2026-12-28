@@ -56,7 +56,7 @@ test('reviews follow AT URIs, not titles, provider IDs or matching record keys',
   assert.equal(read(files, `media/${separate.media}`).favourite, undefined);
 });
 
-test('season and episode logs belong to the show; list episode positions add no invented diary dates', () => {
+test('only season and show logs publish; episode data never supplies metadata, ratings or reviews', () => {
   const list = row('feed.list', 'series', { listType: 'currently_watching_tv_shows' });
   const show = row('feed.listItem', 'show', {
     listUri: list.uri, listType: list.value.listType, title: 'Islands', creativeWorkType: 'tv_show',
@@ -74,34 +74,56 @@ test('season and episode logs belong to the show; list episode positions add no 
   const episode = log('episode', {
     creativeWorkType: 'tv_episode', title: 'Islands - S0E1 - Pilot', poster: image('c'),
     identifiers: { tmdbId: '51', seasonNumber: 0, episodeNumber: 1, tmdbTvSeriesId: '23' },
-    mainCredit: 'Station', mainCreditRole: 'network', releaseDate: '1999-01-01',
+    mainCredit: 'Hidden', genres: ['Hidden'], rating: 10, releaseDate: '1999-01-01',
   });
   const movie = log('film', { creativeWorkType: 'movie', title: 'Islands', identifiers: { tmdbId: '23' } });
-  const files = normalize([episode, show, movie, list, season], true);
+  const review = row('feed.review', 'pilot', { logUri: episode.uri, text: 'Hidden', createdAt });
+  const like = row('media.like', 'pilot', { creativeWorkType: 'tv_episode', identifiers: episode.value.identifiers });
+  const hidden = [episode, review, like];
+  assert.equal(normalize(hidden, true).size, 0);
+  const files = normalize([...hidden, show, movie, list, season], true);
+  assert.deepEqual(files, normalize([show, movie, list, season], true));
   assert.equal(files.size, 2);
   assert.equal(read(files, 'log/popfeed-film').media, 'popfeed-movie-tmdb-23');
-  const pilot = read(files, 'log/popfeed-episode');
   const series = read(files, 'log/popfeed-season');
-  assert.equal(files.get(pilot.media)?.logs['popfeed-film'], undefined);
-  assert.equal(pilot.media, series.media);
+  assert.equal(series.media, 'popfeed-tv-tmdb-23');
   assert.equal(series.season, 2);
-  assert.equal(series.episode, undefined);
-  assert.equal(pilot.season, 0);
-  assert.equal(pilot.episode, 1);
-  assert.equal(pilot.episodeTitle, episode.value.title);
-  const work = read(files, `media/${pilot.media}`);
+  assert.equal(series.rating, 8);
+  const work = read(files, `media/${series.media}`);
   assert.equal(work.title, 'Islands');
   assert.equal(work.year, 2000);
   assert.equal(work.creditRole, 'Network');
   assert.equal(work.watching, true);
   assert.deepEqual(work.identifiers, { tmdbId: '23' });
-  assert.deepEqual(work.watchedEpisodes, [{ season: 0, episode: 1 }, { season: 2, episode: 1 }, { season: 2, episode: 2 }]);
+  assert.ok(!('watchedEpisodes' in work));
   assert.equal(work.cover, `/media/covers/popfeed-${image('a').ref.$link}.jpg`);
-  const fallback = read(normalize([episode], false), `media/${pilot.media}`);
+  const fallback = read(normalize([season, ...hidden], false), `media/${series.media}`);
   assert.equal(fallback.title, 'Islands');
   assert.equal(fallback.year, undefined);
-  assert.equal(fallback.creditRole, 'Network');
-  assert.equal(fallback.cover, undefined);
+  assert.equal(fallback.creator, undefined);
+  assert.deepEqual(normalize([list, show, ...hidden], false).get(series.media)?.logs, {});
+});
+
+test('Popfeed season and series share a title but keep separate logs when one is edited or removed', () => {
+  const season = log('season', {
+    creativeWorkType: 'tv_season', title: 'Slow Horses - Season 3',
+    identifiers: { tmdbId: '357755', seasonNumber: 3, tmdbTvSeriesId: '95480' },
+  });
+  const show = log('show', {
+    creativeWorkType: 'tv_show', title: 'Slow Horses', identifiers: { tmdbId: '95480' }, rating: 9,
+  });
+  const groups = normalize([show, season], false);
+  const media = 'popfeed-tv-tmdb-95480';
+  assert.equal(read(groups, 'log/popfeed-show').media, media);
+  assert.equal(read(groups, 'log/popfeed-show').season, undefined);
+  assert.equal(read(groups, 'log/popfeed-season').media, media);
+  assert.equal(read(groups, 'log/popfeed-season').season, 3);
+  const edited = log('season', {
+    creativeWorkType: 'tv_episode', title: 'Slow Horses - S3E1',
+    identifiers: { tmdbTvSeriesId: '95480', seasonNumber: 3, episodeNumber: 1 },
+  });
+  assert.deepEqual(normalize([show, edited], false, groups), normalize([show], false));
+  assert.equal(normalize([edited], false, groups).size, 0);
 });
 
 test('Filmfeed shelves do not invent viewing dates; likes alone and Popfeed books stay off the site', () => {
@@ -174,6 +196,6 @@ test('malformed in-scope records cannot generate unsafe paths or invalid diary d
     log('date', { ...show, experiencedOn: '2025-02-29' }),
     log('rating', { ...show, rating: 10.5 }),
     log('poster', { ...show, poster: { ...image('e'), ref: { $link: '../escape' } } }),
-    log('episode', { ...show, creativeWorkType: 'tv_episode', identifiers: { seasonNumber: 1, episodeNumber: 1 } }),
+    log('season', { ...show, creativeWorkType: 'tv_season', identifiers: { seasonNumber: 1 } }),
   ]) assert.throws(() => normalize([record], true));
 });

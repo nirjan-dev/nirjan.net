@@ -8,9 +8,10 @@ import type { ImportedGroup } from '../library.ts';
 // can see private rows; apply the same publication filter to both queries.
 const visible = `user_id: { _eq: $userId }, user: { account_privacy_setting_id: { _eq: 1 } },
   privacy_setting_id: { _eq: 1 }, status_id: { _in: [1, 2, 3, 4, 5] }`;
-const header = 'id user_id privacy_setting_id status_id updated_at';
+const header = `id user_id privacy_setting_id status_id updated_at
+  book_id starred rating has_review review_has_spoilers reviewed_at`;
 const fields = `${header}
-  book_id starred rating has_review review_markdown review_has_spoilers reviewed_at
+  review_markdown
   first_started_reading_date last_read_date
   book { title slug release_year pages audio_seconds cached_image cached_contributors cached_tags }
   edition { id isbn_10 isbn_13 asin reading_format_id pages audio_seconds cached_image }
@@ -26,7 +27,7 @@ const queries = {
     ] }, order_by: [{ updated_at: asc }, { id: asc }], limit: $limit) { ${fields} }
   }`,
   GetLibraryIds: `query GetLibraryIds($userId: Int!) {
-    user_books(where: { ${visible} }) { ${header} }
+    user_books(where: { ${visible} }) { ${header} book { title slug } }
   }`,
   GetLibraryByIds: `query GetLibraryByIds($userId: Int!, $ids: [Int!]!) {
     user_books(where: { ${visible}, id: { _in: $ids } }) { ${fields} }
@@ -45,13 +46,17 @@ const contributor = z.object({
 const version = z.object({
   id, user_id: id, privacy_setting_id: id, status_id: id, updated_at: z.iso.datetime({ offset: true }),
 });
-const entry = version.extend({
+const listing = version.extend({
   book_id: id, starred: z.boolean(), rating: z.number().min(0).max(5).multipleOf(0.25).nullable(),
-  has_review: z.boolean(), review_markdown: z.string().trim().nullable(), review_has_spoilers: z.boolean(),
+  has_review: z.boolean(), review_has_spoilers: z.boolean(),
   reviewed_at: z.iso.datetime({ local: true, offset: true }).nullable(),
+  book: z.object({ title: z.string().trim().min(1), slug: z.string().nullable() }),
+});
+const entry = listing.extend({
+  review_markdown: z.string().trim().nullable(),
   first_started_reading_date: date, last_read_date: date,
-  book: z.object({
-    title: z.string().trim().min(1), slug: z.string().nullable(), release_year: z.int().nullable(),
+  book: listing.shape.book.extend({
+    release_year: z.int().nullable(),
     pages: count, audio_seconds: count, cached_image: image,
     cached_contributors: z.union([z.array(contributor), z.strictObject({}), z.null()]),
     cached_tags: z.object({ Genre: z.array(z.object({ tag: z.string().trim().optional() })).optional() }).nullable(),
@@ -66,6 +71,14 @@ const entry = version.extend({
 });
 type Entry = z.infer<typeof entry>;
 type Version = z.infer<typeof version>;
+type Listing = z.infer<typeof listing>;
+
+function matches(row: Entry | undefined, live: Listing) {
+  return row?.updated_at === live.updated_at && row.status_id === live.status_id &&
+    row.book_id === live.book_id && row.book.title === live.book.title && row.book.slug === live.book.slug &&
+    row.rating === live.rating && row.starred === live.starred && row.has_review === live.has_review &&
+    row.review_has_spoilers === live.review_has_spoilers && row.reviewed_at === live.reviewed_at;
+}
 
 function normalize(row: Entry): ImportedGroup {
   const { book, edition, user_book_reads: reads, status_id: status } = row;
@@ -195,8 +208,7 @@ export async function hardcover(root: string, token: string): Promise<Map<string
     return row.privacy_setting_id === 1 && row.status_id <= 5;
   }
   const books = new Map<number, Entry>();
-  function store(raw: unknown) {
-    const row = entry.parse(raw);
+  function store(row: Entry) {
     if (!row.has_review) row.review_markdown = null;
     books.set(row.id, row);
   }
@@ -217,23 +229,23 @@ export async function hardcover(root: string, token: string): Promise<Map<string
       const row = version.parse(raw);
       if (cursor && !newer(row, cursor)) throw new Error('Hardcover change cursor did not advance');
       cursor = row;
-      if (publishable(row)) store(raw);
+      if (publishable(row)) store(entry.parse(raw));
       else books.delete(row.id);
       changed = true;
     }
     if (user_books.length < limit) break;
   }
 
-  // user_books is uncapped. Check live visibility even when the cursor didn't
-  // move: deletion and privacy changes must not leave a public cached copy.
-  const live = new Map<number, Version>();
-  const missing: number[] = [];
+  // A catalog rename need not change user_books.updated_at. Check titles
+  // and publication flags alongside live IDs before reusing cached reviews.
+  const live = new Set<number>();
+  const missing: Listing[] = [];
   for (const raw of (await request('GetLibraryIds', { userId }, rows)).user_books) {
-    const row = version.parse(raw);
+    const row = listing.parse(raw);
     if (!publishable(row)) continue;
-    live.set(row.id, row);
-    const known = books.get(row.id);
-    if (known?.updated_at !== row.updated_at || known.status_id !== row.status_id) missing.push(row.id);
+    if (live.has(row.id)) throw new Error('Duplicate Hardcover library entry');
+    live.add(row.id);
+    if (!matches(books.get(row.id), row)) missing.push(row);
   }
   for (const key of books.keys()) if (!live.has(key)) {
     books.delete(key);
@@ -242,23 +254,26 @@ export async function hardcover(root: string, token: string): Promise<Map<string
   // Re-publication may expose older entries behind the cursor. Fetch only
   // those rows, rejecting any inconsistent or incomplete snapshot.
   for (let i = 0; i < missing.length; i += limit) {
-    const ids = missing.slice(i, i + limit);
-    const { user_books } = await request('GetLibraryByIds', { userId, ids }, rows);
+    const pending = new Map<number, Listing>();
+    for (let j = i; j < missing.length && j < i + limit; j++) pending.set(missing[j].id, missing[j]);
+    const { user_books } = await request('GetLibraryByIds', { userId, ids: [...pending.keys()] }, rows);
     for (const raw of user_books) {
-      if (publishable(version.parse(raw))) store(raw);
+      const row = entry.parse(raw);
+      const expected = pending.get(row.id);
+      if (!expected || !publishable(row) || !matches(row, expected)) {
+        throw new Error('Hardcover library changed during import');
+      }
+      pending.delete(row.id);
+      store(row);
     }
+    if (pending.size) throw new Error('Incomplete Hardcover library');
     changed = true;
   }
   for (const row of books.values()) {
-    const expected = live.get(row.id);
-    if (expected?.updated_at !== row.updated_at || expected.status_id !== row.status_id) {
-      throw new Error('Hardcover library changed during import');
-    }
     const media = `hardcover-${row.book_id}`;
     if (groups.has(media)) throw new Error('Duplicate Hardcover book');
     groups.set(media, normalize(row));
   }
-  if (books.size !== live.size) throw new Error('Incomplete Hardcover library');
   if (changed) await saveCache(file, JSON.stringify([...books.values()]));
   return groups;
 }

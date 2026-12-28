@@ -37,9 +37,9 @@ const day = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', y
           <time datetime={entry.date}>{day.format(date)}</time>
         </a>
         <div>
-          {!work ? (
-            <h3><a href={item.url}>{entry.episodeTitle ?? item.title}</a>{!entry.episodeTitle && item.year && <span> ({item.year})</span>}</h3>
-          ) : entry.episodeTitle && <h3>{entry.episodeTitle}</h3>}
+          {!work && (
+            <h3><a href={item.url}>{item.title}</a>{item.year && <span> ({item.year})</span>}</h3>
+          )}
           <div class="byline">
             {details.join(' · ')}
             {entry.rating !== undefined && <strong> · {entry.rating}/10</strong>}

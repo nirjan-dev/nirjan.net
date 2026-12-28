@@ -25,7 +25,10 @@ const { entry, work } = Astro.props;
     <h1>{entry.title}</h1>
     {'review' in entry ? <DiaryReview entry={entry} /> : (
       <Fragment>
-        {entry.section.id !== 'notes' && <time class="byline" datetime={entry.published.toISOString()}>{entry.date}</time>}
+        {entry.hasTitle && <time class="byline" datetime={entry.published.toISOString()}>{entry.date}</time>}
+        {entry.linkedTitle && (
+          <div class="byline">In the diary: <a href={entry.linkedTitle.url}>{entry.linkedTitle.title}</a></div>
+        )}
         <div class="prose" set:html={entry.html} />
       </Fragment>
     )}

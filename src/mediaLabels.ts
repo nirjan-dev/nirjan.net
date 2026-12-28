@@ -8,7 +8,7 @@ export const shelves = {
   },
   tv: {
     name: 'TV shows', label: 'TV', credit: 'Created by',
-    intro: 'Shows I’m following, one season or episode at a time.',
+    intro: 'Shows I’m watching and seasons I’ve finished.',
     active: 'Watching', finished: 'Watched', again: 'Rewatched',
   },
   books: {
@@ -44,7 +44,7 @@ export function credit(work: Work) {
   return `${role} ${work.creator}`;
 }
 
-// Finishing an episode or season doesn't mean finishing the entire show.
+// Finishing a season doesn't mean finishing the entire show.
 export function activity(work: Work, entry: DiaryEntry, overview = false) {
   const shelf = shelves[work.kind];
   switch (entry.status) {
@@ -62,16 +62,13 @@ export function seasonName(season: number) {
   return season === 0 ? 'Specials' : `Season ${season}`;
 }
 
-export function position(work: Work, entry: Pick<DiaryEntry, 'page' | 'season' | 'episode'>) {
+export function position(work: Work, entry: Pick<DiaryEntry, 'page' | 'season'>) {
   if (entry.page !== undefined) return `Page ${entry.page}${work.pages ? ` of ${work.pages}` : ''}`;
-  if (entry.season !== undefined) {
-    const season = seasonName(entry.season);
-    return entry.episode ? `${season}, episode ${entry.episode}` : season;
-  }
+  if (entry.season !== undefined) return seasonName(entry.season);
 }
 
 export function currentState(work: Work) {
-  const { progress, watchedEpisodes, history: [latest] } = work;
+  const { progress, history: [latest] } = work;
   const labels = [];
   if (progress) {
     labels.push({ in_progress: 'Reading', paused: 'Paused', completed: 'Read' }[progress.status]);
@@ -85,10 +82,6 @@ export function currentState(work: Work) {
     labels.push(activity(work, latest, true), position(work, latest));
   } else if (work.watched) {
     labels.push(shelves.movies.finished);
-  }
-  if (watchedEpisodes?.length) {
-    const count = watchedEpisodes.length;
-    labels.push(`${count} episode${count === 1 ? '' : 's'} watched`);
   }
   if (work.watchlist) labels.push('On my watchlist');
   if (work.favourite) labels.push('Favourite');

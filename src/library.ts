@@ -24,9 +24,6 @@ const workSchema = z.strictObject({
   watchlist: z.boolean().optional(),
   watched: z.boolean().optional(),
   watching: z.boolean().optional(),
-  watchedEpisodes: z.array(z.strictObject({ season: seasonNumber, episode: positive }))
-    .refine(values => new Set(values.map(e => `${e.season}:${e.episode}`)).size === values.length, 'Duplicate episode')
-    .optional(),
   progress: z.strictObject({
     status: z.enum(['in_progress', 'paused', 'completed']),
     page: z.int().nonnegative().optional(),
@@ -47,8 +44,6 @@ const activitySchema = z.strictObject({
   thoughts: text.optional(),
   page: positive.optional(),
   season: seasonNumber.optional(),
-  episode: positive.optional(),
-  episodeTitle: text.optional(),
   revisit: z.boolean().optional(),
   source: z.string().regex(/^at:\/\/[^/\s]+\/social\.popfeed\.feed\.log\/[A-Za-z0-9._~:-]+$/).optional(),
   review: review.optional(),
@@ -116,10 +111,7 @@ export function library(
           throw new Error(`${file}: progress exceeds ${data.pages} pages`);
         }
       }
-      if ((data.watching || data.watchedEpisodes?.length) && data.kind !== 'tv') {
-        throw new Error(`${file}: watching and watched episodes require a TV show`);
-      }
-      data.watchedEpisodes?.sort((a, b) => a.season - b.season || a.episode - b.episode);
+      if (data.watching && data.kind !== 'tv') throw new Error(`${file}: watching requires a TV show`);
       if (data.cover && !coverExists(data.cover)) throw new Error(`${file}: missing cover ${data.cover}`);
       byId.set(id, { ...data, id, url: `/${data.kind}/${id}`, history: [] });
     } else {
@@ -135,7 +127,7 @@ export function library(
 
   const diary = [...activities.values()].sort((a, b) => newest(a, b) || b.id.localeCompare(a.id));
   for (const entry of diary) {
-    const { id, media, page, season, episode, rating } = entry;
+    const { id, media, page, season, rating } = entry;
     const file = `./content/log/${id}.yml`;
     const work = byId.get(media);
     if (!work) throw new Error(`${file}: unknown media ID ${media}`);
@@ -143,8 +135,6 @@ export function library(
       if (work.kind !== 'books') throw new Error(`${file}: page requires a book`);
       if (work.pages !== undefined && page > work.pages) throw new Error(`${file}: page exceeds ${work.pages} pages`);
     }
-    if (entry.episodeTitle && episode === undefined) throw new Error(`${file}: episode title requires episode`);
-    if (episode !== undefined && season === undefined) throw new Error(`${file}: episode requires season`);
     if (season !== undefined && work.kind !== 'tv') throw new Error(`${file}: season requires a TV show`);
     if (season === undefined && rating !== undefined) work.rating ??= rating;
     work.history.push(entry);
@@ -153,13 +143,12 @@ export function library(
   const works = [...byId.values()];
   for (const { history } of works) {
     if (history.length < 2) continue;
-    const finished = new Set<string>();
+    const finished = new Set<number | undefined>();
     for (let i = history.length - 1; i >= 0; i--) {
       const entry = history[i];
       if (entry.status !== 'finished') continue;
-      const scope = `${entry.season ?? ''}:${entry.episode ?? ''}`;
-      entry.repeat ||= finished.has(scope);
-      finished.add(scope);
+      entry.repeat ||= finished.has(entry.season);
+      finished.add(entry.season);
     }
   }
   works.sort((a, b) => {
