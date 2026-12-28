@@ -1,17 +1,18 @@
 ---
 import Site from '../layouts/Site.astro';
 import type { Work } from '../media';
-import { credit, currentState, seasonName, shelves } from '../mediaLabels';
+import { credit, currentState, shelves } from '../mediaLabels';
 import { calendar, reviewUrl } from '../reviews';
 import Diary from './Diary.astro';
+import { reviewsByTitle } from '../writing';
 
 interface Props { work: Work }
 const { work } = Astro.props;
 const shelf = shelves[work.kind];
+const essays = reviewsByTitle.get(work.id);
 const metadata = [credit(work), work.year, work.pages && `${work.pages} pages`].filter(Boolean).join(' · ');
 const title = `${work.title}${work.year ? ` (${work.year})` : ''}`;
 const page = work.progress ? work.progress.page : work.history[0]?.page;
-const episodes = work.watchedEpisodes?.length ? Map.groupBy(work.watchedEpisodes, item => item.season) : undefined;
 ---
 <Site title={`${title} · ${shelf.name} · Nirjan Khadka`} description={`My diary for ${title}.`}>
   <article>
@@ -37,20 +38,18 @@ const episodes = work.watchedEpisodes?.length ? Map.groupBy(work.watchedEpisodes
         )}
       </div>
     </div>
-    {episodes && (
-      <section>
-        <h2>Watched episodes</h2>
-        {Array.from(episodes, ([season, watched]) => (
-          <p><strong>{seasonName(season)}</strong> · {watched.length === 1 ? 'Episode' : 'Episodes'} {watched.map(item => item.episode).join(', ')}</p>
-        ))}
-      </section>
-    )}
     {work.review && (
       <section data-nosnippet={work.review.spoilers || undefined}>
         <h2>{work.review.createdAt ? <a href={reviewUrl(`title-${work.id}`)}>Review</a> : 'Review'}</h2>
         {work.review.spoilers ? (
           <details><summary>Show review with spoilers</summary><p>{work.review.text}</p></details>
         ) : <p>{work.review.text}</p>}
+      </section>
+    )}
+    {essays && (
+      <section>
+        <h2>Long-form reviews</h2>
+        {essays.map(entry => <p><a href={entry.url}>{entry.title}</a></p>)}
       </section>
     )}
     <h2>Diary entries</h2>

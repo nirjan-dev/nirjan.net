@@ -12,22 +12,23 @@ function log(number: number, fields: string): File {
     `date: 2025-12-31\nmedia: show\n${fields}`];
 }
 
-test('only completions repeat, independently for show, special season and each episode', () => {
+test('only completions repeat, independently for show, specials and each season', () => {
   const { diary, works } = library([
     log(1, 'status: started'),
     log(2, 'status: finished\nrating: 8.5'),
     log(3, 'status: finished\nseason: 0'),
-    log(4, 'status: finished\nseason: 0\nepisode: 1'),
-    log(5, 'status: finished\nseason: 0\nepisode: 2'),
+    log(4, 'status: finished\nseason: 1'),
+    log(5, 'status: finished\nseason: 2'),
     log(6, 'status: finished\nrating: 0'),
     log(7, 'status: progress\nseason: 0'),
-    log(8, 'status: finished\nseason: 0\nepisode: 1\nrating: 10'),
+    log(8, 'status: finished\nseason: 0\nrating: 10'),
     show,
   ], () => false);
   assert.deepEqual(diary.filter(entry => entry.repeat).map(entry => entry.id), [
     '2026-01-01-00000008', '2026-01-01-00000006',
   ]);
   assert.equal(works[0].rating, 0);
+  assert.equal(currentState(works[0]), 'Watching · Specials');
   assert.deepEqual(works[0].history, diary);
 });
 
@@ -63,10 +64,7 @@ test('list state and reading progress populate shelves without inventing diary e
     [show[0], `${show[1]}
 creator: Broadcast
 creditRole: Network
-watching: true
-watchedEpisodes:
-  - {season: 2, episode: 1}
-  - {season: 0, episode: 1}`],
+watching: true`],
   ], () => false);
   assert.deepEqual(diary, []);
   const selections = Object.fromEntries(lists.map(list => [list.id, works.filter(list.matches).map(work => work.id)]));
@@ -74,20 +72,17 @@ watchedEpisodes:
   assert.match(currentState(byId.get('book')!), /Reading · Page 0 of 40 · 0%/);
   const series = byId.get('show')!;
   assert.equal(credit(series), 'Network: Broadcast');
-  assert.equal(currentState(series), 'Watching · 2 episodes watched');
-  assert.deepEqual(series.watchedEpisodes, [{ season: 0, episode: 1 }, { season: 2, episode: 1 }]);
+  assert.equal(currentState(series), 'Watching');
 });
 
-test('only the reviewed episode gets a post; review publication and viewing dates stay distinct', () => {
+test('only the reviewed season gets a post; review publication and viewing dates stay distinct', () => {
   const { diary, byId } = library([
     show,
-    log(1, 'status: finished\nseason: 1\nepisode: 1'),
+    log(1, 'status: finished\nseason: 1'),
     ['./content/log/popfeed-second.yml', `media: show
 date: 2026-01-02
 status: finished
 season: 2
-episode: 1
-episodeTitle: Show - S2E1 - Pilot
 review:
   createdAt: 2026-02-08T12:00:00Z
   spoilers: true
@@ -97,7 +92,7 @@ review:
   const posts = [...diaryReviews(diary, byId)];
   assert.deepEqual(posts.map(post => post.url), ['/reviews/popfeed-second']);
   const [post] = posts;
-  assert.equal(post.title, 'Show - S2E1 - Pilot');
+  assert.equal(post.title, 'Show · Season 2');
   assert.equal(post.published.toISOString(), '2026-02-08T12:00:00.000Z');
   assert.equal(post.log?.date, '2026-01-02');
   assert.match(post.excerpt, /spoilers/);
@@ -119,7 +114,7 @@ test('invalid YAML, covers, references and scope errors name the offending file'
     ['./content/media/bad.yml', 'kind: movies\ntitle: Film\ncover: /media/covers/missing.jpg'],
     ['./content/log/2026-01-01-00000001.yml', 'media: book\ndate: 2026-01-01\nstatus: progress\npage: 41'],
     ['./content/log/2026-01-01-00000002.yml', 'media: missing\ndate: 2026-01-01\nstatus: finished'],
-    log(3, 'status: finished\nepisode: 1'),
+    log(3, 'status: finished\nseason: 1\nepisode: 1'),
     log(4, 'status: finished\nrating: 7.1'),
     log(5, 'status: finished\nepisodeTitle: Pilot'),
     log(6, 'status: finished\nreview: {text: Plot, createdAt: 2026-01-02T12:00:00Z}'),

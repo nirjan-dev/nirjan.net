@@ -15,8 +15,6 @@ const text = z.string().trim().min(1);
 const timestamp = z.iso.datetime({ offset: true }).transform(value => new Date(value).toISOString());
 const rkey = z.string().regex(/^[a-z0-9][a-z0-9_-]{0,199}$/);
 const season = z.object({ seasonNumber: z.int().nonnegative() });
-const episode = season.extend({ episodeNumber: z.int().positive() });
-const watchedList = z.array(episode);
 const metadata = z.object({
   title: text,
   mainCredit: text.optional(),
@@ -48,7 +46,7 @@ const identifiers = z.object({
   mbId: providerId.optional(), mbReleaseId: providerId.optional(),
 });
 
-const workType = z.enum(['movie', 'tv_show', 'tv_season', 'tv_episode', 'album']);
+const workType = z.enum(['movie', 'tv_show', 'tv_season', 'album']);
 type WorkType = z.infer<typeof workType>;
 interface Identity {
   kind: 'movies' | 'tv' | 'music';
@@ -67,7 +65,6 @@ function identify(type: WorkType, raw: unknown) {
   switch (type) {
     case 'movie': return work('movies', 'movie-tmdb', ids.tmdbId, { tmdbId: ids.tmdbId, imdbId: ids.imdbId });
     case 'tv_show': return work('tv', 'tv-tmdb', ids.tmdbId, { tmdbId: ids.tmdbId, imdbId: ids.imdbId });
-    case 'tv_episode':
     case 'tv_season': return work('tv', 'tv-tmdb', ids.tmdbTvSeriesId, { tmdbId: ids.tmdbTvSeriesId });
     case 'album': return work('music', ids.mbId ? 'album-mb' : 'album-mb-release', ids.mbId ?? ids.mbReleaseId,
       { mbId: ids.mbId, mbReleaseId: ids.mbReleaseId });
@@ -90,7 +87,6 @@ function creditRole(role: string | undefined) {
 interface Source extends Identity {
   row: RecordRow;
   type: WorkType;
-  part: boolean;
   details?: z.infer<typeof metadata>;
   listType?: string;
   entry?: z.infer<typeof log>;
@@ -114,12 +110,11 @@ function source(row: RecordRow, lists: Map<string, string>): Source | undefined 
     case 'social.popfeed.media.like': break;
     default: return;
   }
-  const part = type === 'tv_episode' || type === 'tv_season';
   const details = entry || listType ? metadata.parse(value) : undefined;
-  // Prefer whole-work records over season/episode snapshots, then logs over cached list metadata.
-  const rank = part ? 3 : entry ? 0 : listType ? 1 : 2;
+  // Prefer whole-work records over season snapshots, then logs over cached list metadata.
+  const rank = type === 'tv_season' ? 3 : entry ? 0 : listType ? 1 : 2;
   const date = entry?.createdAt ?? (value.addedAt === undefined ? undefined : timestamp.parse(value.addedAt));
-  return { ...identify(type, value.identifiers), row, type, part, details, listType, entry, rank, date };
+  return { ...identify(type, value.identifiers), row, type, details, listType, entry, rank, date };
 }
 
 // Match the JSON cache on the first build, too: absent fields are omitted.
@@ -181,11 +176,7 @@ export function normalize(
     }
     const logs: MediaGroup['logs'] = {};
     const { kind, details } = primary;
-    const title = primary.part ? details.title.replace(/ - (?:Season \d+|S\d+E\d+(?: - .*)?)$/i, '') : details.title;
-    const episodes = new Map<string, { season: number; episode: number }>();
-    function watched({ seasonNumber: season, episodeNumber: number }: z.infer<typeof episode>) {
-      episodes.set(`${season}:${number}`, { season, episode: number });
-    }
+    const title = primary.type === 'tv_season' ? details.title.replace(/ - (?:Season \d+|Specials)$/i, '') : details.title;
     let cover: string | undefined;
     let credit: z.infer<typeof metadata> | undefined;
     let releaseDate: string | undefined;
@@ -204,17 +195,12 @@ export function normalize(
       watchedMovie ||= item.listType === 'watched_movies';
       watchlist ||= item.listType === 'movie_watchlist';
       if (item.details.mainCredit) credit ??= item.details;
-      if (!item.part) releaseDate ??= item.details.releaseDate;
+      if (item.type !== 'tv_season') releaseDate ??= item.details.releaseDate;
       if (item.details.genres?.length) genres ??= item.details.genres;
       if (covers && !cover && value.poster) cover = coverPath(value.poster);
-      if (item.listType && kind === 'tv' && value.watchedEpisodes !== undefined) {
-        for (const position of watchedList.parse(value.watchedEpisodes)) watched(position);
-      }
       if (!entry) continue;
       const key = rkey.parse(uri.slice(uri.lastIndexOf('/') + 1));
-      const position = item.type === 'tv_episode' ? episode.parse(value.identifiers) : undefined;
-      if (position) watched(position);
-      const seasonNumber = item.type === 'tv_season' ? season.parse(value.identifiers).seasonNumber : position?.seasonNumber;
+      const seasonNumber = item.type === 'tv_season' ? season.parse(value.identifiers).seasonNumber : undefined;
       const linked = linkedReview(item);
       // Filmfeed creates a review record even for a rating without a written review.
       const body = linked && (linked.value.logUri === undefined || linked.value.logUri === uri)
@@ -222,20 +208,17 @@ export function normalize(
         ? review.parse(linked.value) : undefined;
       logs[`popfeed-${key}`] = compact({
         media, date: entry.experiencedOn, createdAt: entry.createdAt, status: 'finished',
-        rating: entry.rating, revisit: entry.isRevisit, season: seasonNumber, episode: position?.episodeNumber,
-        episodeTitle: position ? item.details.title : undefined,
+        rating: entry.rating, revisit: entry.isRevisit, season: seasonNumber,
         review: body?.text ? { text: body.text, spoilers: body.containsSpoilers, createdAt: body.createdAt } : undefined,
         source: uri,
       });
     }
-    const watchedEpisodes = [...episodes.values()].sort((a, b) => a.season - b.season || a.episode - b.episode);
     const work: MediaGroup['work'] = {
       kind, title, year: releaseDate ? Number(releaseDate.slice(0, 4)) || undefined : undefined,
       creator: credit?.mainCredit, creditRole: creditRole(credit?.mainCreditRole), identifiers: primary.identifiers,
       genres: genres && [...new Set(genres)], cover,
       favourite: favourite || undefined, watching: watching || undefined,
       watched: watchedMovie || undefined, watchlist: watchlist || undefined,
-      watchedEpisodes: watchedEpisodes.length ? watchedEpisodes : undefined,
     };
     result.set(media, { fingerprint, work: compact(work), logs });
   }

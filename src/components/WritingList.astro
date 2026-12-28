@@ -15,15 +15,15 @@ const { entries, fullNotes } = Astro.props;
         <a href={entry.url}><time datetime={entry.published.toISOString()}>{entry.date}</time></a>
         <span>{entry.label}</span>
       </div>
+      {(entry.section.id !== 'notes' || ('hasTitle' in entry && entry.hasTitle)) && (
+        <h2><a href={entry.url}>{entry.title}</a></h2>
+      )}
       {fullNotes && 'html' in entry ? (
         <div class="prose" set:html={entry.html} />
-      ) : entry.section.id === 'notes' ? (
+      ) : 'hasTitle' in entry && !entry.hasTitle ? (
         <p><a href={entry.url}>{entry.excerpt}</a></p>
       ) : (
-        <>
-          <h2><a href={entry.url}>{entry.title}</a></h2>
-          <p>{entry.excerpt}</p>
-        </>
+        <p>{entry.excerpt}</p>
       )}
     </article>
   ))}

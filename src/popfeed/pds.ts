@@ -54,7 +54,7 @@ export const cacheDir = '.vercel/cache/popfeed';
 // A listRecords cursor orders record keys, not edits. Only skip the listings
 // for an identical repository head. Otherwise reconcile the complete key set.
 export async function refresh(root: string, covers: boolean) {
-  const file = join(root, 'library-v3.json');
+  const file = join(root, 'library-v4.json');
   const policy = JSON.stringify(overlaps);
   const [head, bytes] = await Promise.all([latest(), readCache(file)]);
   const saved: { did: string; head: string; covers: boolean; policy: string; groups: [string, Group][] } | undefined =
